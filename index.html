@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="A KOTLC language translator: type English, get Enlightened Script runes." />
+    <meta name="theme-color" content="#f7f7f7" />
+
+    <title>KOTLC Translator</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Merriweather:ital,wght@0,300;0,900;1,300;1,900&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Rune fonts (served from this repo, so they work on GitHub Pages) -->
+    <link rel="preload" href="fonts/Ela-Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <style>
+      @font-face {
+        font-family: "ElaFont";
+        src: url("fonts/Ela-Regular.ttf") format("truetype");
+        font-weight: normal;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "ElaTraditional";
+        src: url("fonts/Ela-Traditional.ttf") format("truetype");
+        font-weight: normal;
+        font-style: normal;
+        font-display: swap;
+      }
+    </style>
+
+    <style>
+      :root {
+        --background: #f7f7f7;
+        --surface: #ffffff;
+        --foreground: #000000;
+        --muted: #666666;
+        --border: #000000;
+        --button-hover: #333333;
+        --error: #b00020;
+        --success: #176b35;
+
+        --radius: 15px;
+        --border-width: 2px;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body { margin: 0; padding: 0; min-height: 100%; }
+
+      body {
+        min-height: 100vh;
+        padding: 20px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        background-color: var(--background);
+        color: var(--foreground);
+        font-family: "Merriweather", serif;
+      }
+
+      .page { width: 100%; max-width: 1240px; }
+
+      /* TITLE */
+      .page-title {
+        margin: 0 0 28px;
+        text-align: center;
+        font-size: clamp(24px, 4vw, 34px);
+        font-weight: 900;
+      }
+
+      /* TRANSLATOR */
+      .container {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 16px;
+        width: 100%;
+      }
+
+      .left-box,
+      .right-box {
+        width: 100%;
+        height: 500px;
+        min-width: 0;
+        border: var(--border-width) solid var(--border);
+        border-radius: var(--radius);
+        background-color: var(--surface);
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+      }
+
+      /* INPUT PANEL */
+      .left-box { display: flex; flex-direction: column; padding: 14px; }
+
+      .panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+
+      .panel-title { margin: 0; font-size: 18px; font-weight: 900; }
+
+      .character-count { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+      .input-wrapper { position: relative; flex: 1; min-height: 0; }
+
+      .left-box textarea {
+        display: block;
+        width: 100%;
+        height: 100%;
+        padding: 12px;
+        border: 1px solid #ddd;
+        border-radius: 10px;
+        outline: none;
+        background: #fafafa;
+        color: var(--foreground);
+        font-family: "Merriweather", serif;
+        font-size: 16px;
+        line-height: 1.6;
+        resize: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+      }
+
+      .left-box textarea:focus {
+        border-color: #000;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.08);
+      }
+
+      .left-box textarea::placeholder { color: #888; }
+
+      /* OPTIONS (new) */
+      .options {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .segmented {
+        display: inline-flex;
+        border: 1px solid #ccc;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+
+      .segmented button {
+        min-height: 32px;
+        padding: 4px 12px;
+        border-radius: 0;
+        background: #f1f1f1;
+        color: #000;
+        font-size: 12px;
+      }
+
+      .segmented button[aria-pressed="true"] {
+        background: var(--foreground);
+        color: var(--surface);
+      }
+
+      .size-control { display: inline-flex; align-items: center; gap: 8px; }
+      .size-control input[type="range"] { width: 110px; accent-color: #000; }
+
+      /* BUTTONS */
+      .button-row { display: flex; justify-content: center; gap: 10px; margin-top: 12px; }
+
+      button {
+        min-height: 40px;
+        padding: 8px 18px;
+        border: none;
+        border-radius: 10px;
+        font-family: "Merriweather", serif;
+        font-size: 14px;
+        font-weight: 900;
+        cursor: pointer;
+        transition: background-color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+      }
+
+      button:focus-visible,
+      input[type="range"]:focus-visible { outline: 3px solid rgba(0, 0, 0, 0.35); outline-offset: 2px; }
+
+      button:hover:not(:disabled) { transform: translateY(-1px); }
+      button:active:not(:disabled) { transform: translateY(0); }
+      button:disabled { cursor: not-allowed; opacity: 0.65; }
+
+      .translate-btn { min-width: 140px; background-color: var(--foreground); color: var(--surface); }
+      .translate-btn:hover:not(:disabled) { background-color: var(--button-hover); }
+
+      .clear-btn,
+      .download-btn { background-color: #e8e8e8; color: #000; }
+
+      .clear-btn:hover:not(:disabled),
+      .download-btn:hover:not(:disabled) { background-color: #d8d8d8; }
+
+      /* STATUS */
+      .status { min-height: 18px; margin: 8px 0 0; text-align: center; color: var(--muted); font-size: 12px; }
+      .status.error { color: var(--error); }
+      .status.success { color: var(--success); }
+
+      /* OUTPUT PANEL */
+      .right-box { display: flex; flex-direction: column; padding: 14px; }
+
+      .output-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .output-header h2 { margin: 0; font-size: 18px; font-weight: 900; }
+
+      .canvas-container {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        border: 1px solid #ddd;
+        border-radius: 10px;
+        background: #fafafa;
+      }
+
+      .output-text {
+        min-height: 100%;
+        margin: 0;
+        padding: 14px;
+        background: #fff;
+        color: #000;
+        font-family: "ElaFont";
+        font-size: 30px;
+        line-height: 1.27;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-kerning: normal;
+      }
+
+      /* Traditional: lines are turned 90 degrees clockwise and stacked in
+         columns that run right to left. Vowels land left of the trunk,
+         consonants right. */
+      .canvas-container.traditional {
+        writing-mode: vertical-rl;
+        text-orientation: sideways;
+        background: #fff;
+      }
+
+      .canvas-container.traditional .output-text {
+        font-family: "ElaTraditional";
+        line-height: 1.3;
+        min-height: 0;
+        height: 100%;
+      }
+
+      .canvas-container .empty-state { writing-mode: horizontal-tb; }
+
+      .empty-state {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 30px;
+        color: #888;
+        text-align: center;
+        font-size: 14px;
+        line-height: 1.6;
+        pointer-events: none;
+      }
+
+      /* SITE INFORMATION */
+      .site-info {
+        width: 100%;
+        max-width: 900px;
+        margin: 38px auto 0;
+        padding: 0 20px;
+        text-align: center;
+        font-family: "Barlow", sans-serif;
+        font-size: 15px;
+        font-weight: 400;
+        line-height: 1.65;
+        color: #333;
+      }
+
+      .site-info p { margin: 0 0 14px; }
+      .site-info p:last-child { margin-bottom: 0; }
+
+      .site-info a {
+        color: #000;
+        font-weight: 500;
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 2px;
+        transition: color 0.15s ease;
+      }
+
+      .site-info a:hover { color: #555; }
+
+      .site-info .original-post { display: inline-block; margin-bottom: 2px; font-weight: 600; }
+
+      /* MOBILE */
+      @media (max-width: 800px) {
+        body { padding: 10px; align-items: flex-start; }
+        .page { margin: 8px 0; }
+        .page-title { margin-bottom: 20px; }
+        .container { grid-template-columns: 1fr; }
+        .left-box, .right-box { height: 430px; }
+        .site-info { margin-top: 28px; padding: 0 10px; font-size: 14px; }
+      }
+
+      @media (max-width: 480px) {
+        body { padding: 6px; }
+        .left-box, .right-box { padding: 10px; height: 400px; }
+        .button-row { gap: 6px; }
+        button { padding: 8px 12px; font-size: 12px; }
+        .translate-btn { min-width: 120px; }
+        .site-info { margin-top: 24px; font-size: 13px; line-height: 1.6; }
+        .site-info p { margin-bottom: 12px; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <main class="page">
+      <h1 class="page-title">KOTLC Translator</h1>
+
+      <div class="container">
+        <!-- INPUT -->
+        <section class="left-box" aria-labelledby="inputHeading">
+          <div class="panel-header">
+            <h2 class="panel-title" id="inputHeading">Input</h2>
+            <span class="character-count" id="characterCount" aria-live="polite">0 characters</span>
+          </div>
+
+          <div class="input-wrapper">
+            <textarea
+              id="inputText"
+              aria-label="Text to translate"
+              placeholder="Enter text to translate here..."
+              spellcheck="true"
+            ></textarea>
+          </div>
+
+          <div class="options">
+
+            <div class="segmented" role="group" aria-label="Rune style">
+              <button type="button" id="modeModern" aria-pressed="true">Modern</button>
+              <button type="button" id="modeTraditional" aria-pressed="false">Traditional</button>
+            </div>
+
+            <label class="size-control" for="sizeRange">
+              Size
+              <input type="range" id="sizeRange" min="20" max="64" step="2" value="30" />
+              <span id="sizeValue">30</span>
+            </label>
+          </div>
+
+          <div class="button-row">
+            <button class="translate-btn" id="translateBtn" type="button">Translate</button>
+            <button class="clear-btn" id="clearBtn" type="button">Clear</button>
+          </div>
+
+          <p class="status" id="status" aria-live="polite"></p>
+        </section>
+
+        <!-- OUTPUT -->
+        <section class="right-box" aria-labelledby="outputHeading">
+          <div class="output-header">
+            <h2 id="outputHeading">Translation</h2>
+            <button class="download-btn" id="downloadBtn" type="button" disabled>Download PNG</button>
+          </div>
+
+          <div class="canvas-container" id="canvasContainer">
+            <div class="output-text" id="outputText" hidden></div>
+            <div class="empty-state" id="emptyState">Your translated text will appear here.</div>
+          </div>
+        </section>
+      </div>
+
+      <section class="site-info" aria-label="About this translator">
+
+        <p>
+          Run into any issues? Please let me know by
+          <a href="https://github.com/davk-418/kotlc-translator/issues" target="_blank" rel="noopener noreferrer">opening an issue on GitHub</a>.
+        </p>
+
+        <p>
+          Made by me:
+          <a href="https://github.com/davk-418" target="_blank" rel="noopener noreferrer">davk-418</a>
+        </p>
+
+        <p>
+          Original runes by
+          <a href="https://www.tumblr.com/@worldsunlikemyown" target="_blank" rel="noopener noreferrer">@worldsunlikemyown</a>.
+        </p>
+
+        <p>
+          <a class="original-post" href="https://www.tumblr.com/worldsunlikemyown/743246121223208960/wait-why-am-i-only-seeing-this-just-now-i-have-so?source=share" target="_blank" rel="noopener noreferrer">Original Post</a>
+        </p>
+      </section>
+    </main>
+
+    <script>
+      "use strict";
+
+      const $ = (id) => document.getElementById(id);
+      const inputText = $("inputText");
+      const translateButton = $("translateBtn");
+      const clearButton = $("clearBtn");
+      const downloadButton = $("downloadBtn");
+      const characterCount = $("characterCount");
+      const status = $("status");
+      const canvasContainer = $("canvasContainer");
+      const outputText = $("outputText");
+      const emptyState = $("emptyState");
+      const modeModern = $("modeModern");
+      const modeTraditional = $("modeTraditional");
+      const sizeRange = $("sizeRange");
+      const sizeValue = $("sizeValue");
+
+      const FONTS = { modern: "ElaFont", traditional: "ElaTraditional" };
+      const MAX_CHARACTER_COUNT = 10000;
+      const MARGIN = 14;
+      const EXPORT_SCALE = 3;
+
+      const state = { mode: "modern", size: 30, text: "" };
+      const sizes = { modern: 30, traditional: 46 }; // the traditional branches are drawn smaller, so it starts larger
+
+      function showStatus(message, type = "") {
+        status.textContent = message;
+        status.classList.remove("error", "success");
+        if (type) status.classList.add(type);
+      }
+
+      function updateCharacterCount() {
+        const length = inputText.value.length;
+        characterCount.textContent =
+          `${length.toLocaleString()} character${length === 1 ? "" : "s"}`;
+        characterCount.style.color =
+          length > MAX_CHARACTER_COUNT ? "var(--error)" : "";
+      }
+
+      const fontString = () => `${state.size}px "${FONTS[state.mode]}"`;
+
+      async function loadFont() {
+        await document.fonts.load(fontString(), "ABC abc 123");
+        if (!document.fonts.check(fontString())) {
+          throw new Error(`${FONTS[state.mode]} did not load.`);
+        }
+      }
+
+      /* ---------- on-screen output: real text, styled with the font ---------- */
+      function showOutput() {
+        const traditional = state.mode === "traditional";
+        canvasContainer.classList.toggle("traditional", traditional);
+
+        outputText.hidden = !state.text;
+        outputText.textContent = state.text;
+        outputText.style.fontSize = `${state.size}px`;
+        outputText.setAttribute("aria-label", `Translated text: ${state.text}`);
+
+        emptyState.style.display = state.text ? "none" : "flex";
+        downloadButton.disabled = !state.text;
+
+        if (traditional) canvasContainer.scrollLeft = 0; // start at the right-hand column
+      }
+
+      /* ---------- PNG export: canvas, used only here ---------- */
+      function wrapText(text, ctx, maxLength) {
+        const lines = [];
+        for (const paragraph of text.split("\n")) {
+          if (!paragraph.trim()) { lines.push(""); continue; }
+          let line = "";
+          for (const word of paragraph.trim().split(/\s+/)) {
+            const test = line ? `${line} ${word}` : word;
+            if (ctx.measureText(test).width > maxLength && line) {
+              lines.push(line);
+              line = word;
+            } else {
+              line = test;
+            }
+          }
+          while (line && ctx.measureText(line).width > maxLength) {
+            let cut = line.length;
+            while (cut > 1 && ctx.measureText(line.slice(0, cut)).width > maxLength) cut--;
+            lines.push(line.slice(0, cut));
+            line = line.slice(cut);
+          }
+          if (line) lines.push(line);
+        }
+        return lines;
+      }
+
+      function buildCanvas() {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        const S = state.size;
+        const scale = EXPORT_SCALE;
+        ctx.font = fontString();
+
+        const setup = (w, h) => {
+          canvas.width = Math.round(w * scale);
+          canvas.height = Math.round(h * scale);
+          ctx.setTransform(scale, 0, 0, scale, 0, 0);
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = "#000";
+          ctx.font = fontString();
+          ctx.textBaseline = "alphabetic";
+        };
+
+        if (state.mode === "traditional") {
+          const colW = Math.round(S * 1.3);
+          const length = Math.max(canvasContainer.clientHeight - MARGIN * 2, S * 6);
+          const lines = wrapText(state.text, ctx, length);
+          const w = Math.max(lines.length * colW + MARGIN * 2, 120);
+          const h = length + MARGIN * 2;
+          setup(w, h);
+          lines.forEach((line, i) => {
+            if (!line) return;
+            ctx.save();
+            ctx.translate(w - MARGIN - colW * (i + 0.5), MARGIN);
+            ctx.rotate(Math.PI / 2);          // 90 degrees clockwise
+            ctx.fillText(line, 0, 0);
+            ctx.restore();
+          });
+        } else {
+          const lineH = Math.round(S * 1.27);
+          const w = Math.max(canvasContainer.clientWidth, 200);
+          const lines = wrapText(state.text, ctx, w - MARGIN * 2);
+          setup(w, lines.length * lineH + MARGIN * 2);
+          lines.forEach((line, i) => ctx.fillText(line, MARGIN, MARGIN + S + i * lineH));
+        }
+        return canvas;
+      }
+
+      async function downloadTranslation() {
+        if (!state.text) return;
+        try {
+          await loadFont();
+          buildCanvas().toBlob((blob) => {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.download = `kotlc-translation-${state.mode}.png`;
+            link.href = url;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }, "image/png");
+        } catch (error) {
+          console.error(error);
+          showStatus("Could not create the PNG. Please try again.", "error");
+        }
+      }
+
+      /* ---------- actions ---------- */
+      async function translateText() {
+        const text = inputText.value.trim();
+        if (!text) {
+          showStatus("Please enter some text to translate.", "error");
+          inputText.focus();
+          return;
+        }
+        if (text.length > MAX_CHARACTER_COUNT) {
+          showStatus(
+            `Please keep your text under ${MAX_CHARACTER_COUNT.toLocaleString()} characters.`,
+            "error"
+          );
+          return;
+        }
+
+        translateButton.disabled = true;
+        translateButton.textContent = "Loading...";
+        showStatus("Loading translation font...");
+
+        try {
+          await loadFont();
+          state.text = text;
+          showOutput();
+          showStatus("Translation complete.", "success");
+        } catch (error) {
+          console.error("Translation error:", error);
+          showStatus("Unable to load the translation font. Please try again.", "error");
+        } finally {
+          translateButton.disabled = false;
+          translateButton.textContent = "Translate";
+        }
+      }
+
+      function clearTranslation() {
+        inputText.value = "";
+        state.text = "";
+        updateCharacterCount();
+        showOutput();
+        showStatus("");
+        inputText.focus();
+      }
+
+      async function setMode(mode) {
+        if (state.mode === mode) return;
+        state.mode = mode;
+        state.size = sizes[mode];
+        sizeRange.value = state.size;
+        sizeValue.textContent = state.size;
+        modeModern.setAttribute("aria-pressed", String(mode === "modern"));
+        modeTraditional.setAttribute("aria-pressed", String(mode === "traditional"));
+        try { await loadFont(); } catch (e) { showStatus("Unable to load that font.", "error"); }
+        showOutput();
+      }
+
+      let liveTimeout;
+      function liveUpdate() {
+        updateCharacterCount();
+        if (!state.text) return; // live updates start after the first Translate
+        clearTimeout(liveTimeout);
+        liveTimeout = setTimeout(() => {
+          const text = inputText.value.trim();
+          if (text.length > MAX_CHARACTER_COUNT) return;
+          state.text = text;
+          showOutput();
+        }, 150);
+      }
+
+      inputText.addEventListener("keydown", (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+          event.preventDefault();
+          translateText();
+        }
+      });
+      inputText.addEventListener("input", liveUpdate);
+      translateButton.addEventListener("click", translateText);
+      clearButton.addEventListener("click", clearTranslation);
+      downloadButton.addEventListener("click", downloadTranslation);
+      modeModern.addEventListener("click", () => setMode("modern"));
+      modeTraditional.addEventListener("click", () => setMode("traditional"));
+
+      sizeRange.addEventListener("input", () => {
+        state.size = Number(sizeRange.value);
+        sizes[state.mode] = state.size;
+        sizeValue.textContent = state.size;
+        if (state.text) showOutput();
+      });
+
+      updateCharacterCount();
+      inputText.focus();
+    </script>
+  </body>
+</html>
